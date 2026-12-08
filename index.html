@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atmosphere — Real-Time Weather</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .weather-bg {
+      transition: background 1s ease;
+    }
+    @keyframes float {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float {
+      animation: float 4s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body id="app-body" class="weather-bg min-h-screen bg-gradient-to-br from-sky-600 via-blue-700 to-indigo-900 text-white selection:bg-white/20">
+
+  <div class="max-w-4xl mx-auto px-4 py-8 md:py-12">
+
+    <!-- Header & Search Bar -->
+    <header class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl glass-panel flex items-center justify-center shadow-lg">
+          <svg class="w-6 h-6 text-amber-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight">Atmosphere</h1>
+          <p class="text-xs text-white/75">Live Open-Meteo Telemetry</p>
+        </div>
+      </div>
+
+      <!-- Search & Controls -->
+      <div class="flex items-center gap-2 w-full md:w-auto">
+        <div class="relative flex-1 md:w-72">
+          <input
+            type="text"
+            id="city-input"
+            placeholder="Search city (e.g., Tokyo, London)..."
+            autocomplete="off"
+            class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/15 border border-white/25 text-sm text-white placeholder-white/60 focus:outline-none focus:ring-2 focus:ring-white/40 transition"
+          />
+          <svg class="w-4 h-4 text-white/60 absolute left-3.5 top-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+          </svg>
+
+          <!-- Autocomplete Dropdown -->
+          <ul id="search-results" class="hidden absolute left-0 right-0 mt-2 rounded-xl bg-slate-900/95 backdrop-blur-xl border border-white/20 shadow-2xl overflow-hidden z-50 text-sm"></ul>
+        </div>
+
+        <!-- Geolocation Button -->
+        <button
+          id="geo-btn"
+          title="Use my current location"
+          class="p-2.5 rounded-xl glass-panel hover:bg-white/20 transition active:scale-95"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0013 3.06V1h-2v2.06A8.994 8.994 0 003.06 11H1v2h2.06A8.994 8.994 0 0011 20.94V23h2v-2.06A8.994 8.994 0 0020.94 13H23v-2h-2.06z" />
+          </svg>
+        </button>
+
+        <!-- Unit Toggle (°F / °C) -->
+        <button
+          id="unit-toggle"
+          class="px-3.5 py-2.5 rounded-xl glass-panel hover:bg-white/20 text-sm font-semibold transition active:scale-95"
+        >
+          °F
+        </button>
+      </div>
+    </header>
+
+    <!-- Status / Error Banner -->
+    <div id="status-banner" class="hidden mb-6 px-4 py-3 rounded-xl bg-red-500/30 border border-red-300/40 text-sm text-white flex items-center justify-between">
+      <span id="status-text">Unable to load weather data.</span>
+      <button onclick="document.getElementById('status-banner').classList.add('hidden')" class="text-white/80 hover:text-white font-bold ml-4">✕</button>
+    </div>
+
+    <!-- Loading Skeleton -->
+    <div id="loading-state" class="glass-panel rounded-3xl p-12 text-center">
+      <div class="inline-block w-8 h-8 border-4 border-white/30 border-t-white rounded-full animate-spin mb-3"></div>
+      <p class="text-sm text-white/80">Fetching real-time atmospheric telemetry...</p>
+    </div>
+
+    <!-- Main Weather Dashboard -->
+    <main id="weather-dashboard" class="hidden space-y-6">
+
+      <!-- Current Weather Hero Card -->
+      <section class="glass-panel rounded-3xl p-6 md:p-8 shadow-2xl">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div>
+            <div class="flex items-center gap-2 text-white/80 text-sm mb-1">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              <span id="location-subtitle">United States</span>
+              <span>•</span>
+              <span id="local-time">Updated just now</span>
+            </div>
+            <h2 id="city-name" class="text-3xl md:text-4xl font-bold tracking-tight mb-2">Los Angeles</h2>
+            <p id="weather-desc" class="text-lg text-white/90 font-medium">Clear Sky</p>
+          </div>
+
+          <div class="flex items-center gap-4">
+            <div id="hero-icon" class="text-6xl md:text-7xl animate-float select-none">🌙</div>
+            <div>
+              <div id="current-temp" class="text-5xl md:text-6xl font-bold tracking-tighter">72°</div>
+              <div class="text-sm text-white/75 mt-1">
+                Feels like <span id="feels-like" class="font-semibold text-white">70°</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Metrics Grid -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-8 pt-6 border-t border-white/15">
+          <div class="glass-card rounded-2xl p-3.5">
+            <p class="text-xs text-white/70 mb-1">Humidity</p>
+            <p id="humidity" class="text-lg font-semibold">--%</p>
+          </div>
+          <div class="glass-card rounded-2xl p-3.5">
+            <p class="text-xs text-white/70 mb-1">Wind Speed</p>
+            <p id="wind-speed" class="text-lg font-semibold">-- mph</p>
+          </div>
+          <div class="glass-card rounded-2xl p-3.5">
+            <p class="text-xs text-white/70 mb-1">Precipitation</p>
+            <p id="precipitation" class="text-lg font-semibold">-- mm</p>
+          </div>
+          <div class="glass-card rounded-2xl p-3.5">
+            <p class="text-xs text-white/70 mb-1">Cloud Cover</p>
+            <p id="cloud-cover" class="text-lg font-semibold">--%</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3-Day Forecast Section -->
+      <section class="glass-panel rounded-3xl p-6 md:p-8 shadow-xl">
+        <div class="flex items-center justify-between mb-5">
+          <h3 class="text-lg font-semibold tracking-tight">3-Day Forecast</h3>
+          <span class="text-xs text-white/70">Daily High / Low &amp; Rain Chance</span>
+        </div>
+        <div id="forecast-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <!-- Forecast cards injected by JavaScript -->
+        </div>
+      </section>
+
+    </main>
+
+    <footer class="mt-8 text-center text-xs text-white/60">
+      Powered by Open-Meteo Real-Time Weather &amp; Geocoding APIs • Built with Vanilla JavaScript
+    </footer>
+  </div>
+
+  <script>
+    // Application state
+    const state = {
+      unit: 'fahrenheit', // 'fahrenheit' or 'celsius'
+      location: {
+        name: 'Los Angeles',
+        country: 'United States',
+        latitude: 34.0522,
+        longitude: -118.2437
+      },
+      lastWeatherData: null
+    };
+
+    // WMO Weather interpretation codes (Open-Meteo standard)
+    const WMO_CODES = {
+      0:  { label: 'Clear Sky', icon: '☀️', theme: 'from-sky-500 via-blue-600 to-indigo-800' },
+      1:  { label: 'Mainly Clear', icon: '🌤️', theme: 'from-sky-500 via-blue-600 to-indigo-800' },
+      2:  { label: 'Partly Cloudy', icon: '⛅', theme: 'from-blue-600 via-slate-600 to-slate-800' },
+      3:  { label: 'Overcast', icon: '☁️', theme: 'from-slate-600 via-slate-700 to-slate-900' },
+      45: { label: 'Foggy', icon: '🌫️', theme: 'from-slate-500 via-gray-600 to-slate-800' },
+      48: { label: 'Depositing Rime Fog', icon: '🌫️', theme: 'from-slate-500 via-gray-600 to-slate-800' },
+      51: { label: 'Light Drizzle', icon: '🌦️', theme: 'from-slate-700 via-blue-800 to-slate-900' },
+      53: { label: 'Moderate Drizzle', icon: '🌦️', theme: 'from-slate-700 via-blue-800 to-slate-900' },
+      55: { label: 'Dense Drizzle', icon: '🌧️', theme: 'from-slate-700 via-blue-900 to-slate-950' },
+      61: { label: 'Slight Rain', icon: '🌧️', theme: 'from-slate-700 via-blue-900 to-slate-950' },
+      63: { label: 'Moderate Rain', icon: '🌧️', theme: 'from-slate-800 via-indigo-900 to-slate-950' },
+      65: { label: 'Heavy Rain', icon: '⛈️', theme: 'from-slate-900 via-indigo-950 to-black' },
+      71: { label: 'Slight Snow', icon: '🌨️', theme: 'from-cyan-700 via-blue-800 to-slate-900' },
+      73: { label: 'Moderate Snow', icon: '❄️', theme: 'from-cyan-700 via-blue-800 to-slate-900' },
+      75: { label: 'Heavy Snow', icon: '❄️', theme: 'from-cyan-800 via-slate-800 to-slate-950' },
+      80: { label: 'Slight Rain Showers', icon: '🌦️', theme: 'from-slate-700 via-blue-900 to-slate-950' },
+      81: { label: 'Moderate Rain Showers', icon: '🌧️', theme: 'from-slate-800 via-indigo-900 to-slate-950' },
+      82: { label: 'Violent Rain Showers', icon: '⛈️', theme: 'from-slate-900 via-indigo-950 to-black' },
+      95: { label: 'Thunderstorm', icon: '⛈️', theme: 'from-gray-900 via-purple-950 to-black' },
+      96: { label: 'Thunderstorm & Hail', icon: '⛈️', theme: 'from-gray-900 via-purple-950 to-black' },
+      99: { label: 'Severe Thunderstorm', icon: '⛈️', theme: 'from-gray-900 via-purple-950 to-black' }
+    };
+
+    function getWeatherMeta(code) {
+      return WMO_CODES[code] || { label: 'Variable Conditions', icon: '🌤️', theme: 'from-sky-600 via-blue-700 to-indigo-900' };
+    }
+
+    function getDisplayIcon(code, isDay) {
+      if (isDay === 0) {
+        if (code === 0 || code === 1) return '🌙';
+        if (code === 2) return '☁️';
+      }
+      return getWeatherMeta(code).icon;
+    }
+
+    function formatTemp(celsiusValue) {
+      if (state.unit === 'fahrenheit') {
+        return Math.round((celsiusValue * 9) / 5 + 32) + '°';
+      }
+      return Math.round(celsiusValue) + '°';
+    }
+
+    function formatWind(kmhValue) {
+      if (state.unit === 'fahrenheit') {
+        return Math.round(kmhValue * 0.621371) + ' mph';
+      }
+      return Math.round(kmhValue) + ' km/h';
+    }
+
+    // Fetch weather data using Open-Meteo Forecast API
+    async function fetchWeatherByCoords(lat, lon, cityName, countryName) {
+      const loadingEl = document.getElementById('loading-state');
+      const dashboardEl = document.getElementById('weather-dashboard');
+      const bannerEl = document.getElementById('status-banner');
+
+      bannerEl.classList.add('hidden');
+      loadingEl.classList.remove('hidden');
+      dashboardEl.classList.add('hidden');
+
+      try {
+        const url =
+          'https://api.open-meteo.com/v1/forecast' +
+          '?latitude=' + encodeURIComponent(lat) +
+          '&longitude=' + encodeURIComponent(lon) +
+          '&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,wind_speed_10m,is_day' +
+          '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
+          '&timezone=auto' +
+          '&forecast_days=3';
+
+        const response = await fetch(url);
+        if (!response.ok) {
+          throw new Error('Weather API error: ' + response.status);
+        }
+
+        const data = await response.json();
+
+        state.location = {
+          name: cityName,
+          country: countryName || '',
+          latitude: lat,
+          longitude: lon
+        };
+        state.lastWeatherData = data;
+
+        renderWeather(data);
+      } catch (err) {
+        console.error('Weather fetch error:', err);
+        document.getElementById('status-text').textContent = 'Unable to load real-time weather data. Please try again.';
+        bannerEl.classList.remove('hidden');
+      } finally {
+        loadingEl.classList.add('hidden');
+      }
+    }
+
+    // Render weather telemetry to the DOM
+    function renderWeather(data) {
+      const current = data.current;
+      const daily = data.daily;
+      const meta = getWeatherMeta(current.weather_code);
+
+      // Update background gradient based on day/night & weather condition
+      const bodyEl = document.getElementById('app-body');
+      const activeTheme = current.is_day === 0
+        ? 'from-slate-900 via-indigo-950 to-slate-950'
+        : meta.theme;
+      bodyEl.className = 'weather-bg min-h-screen bg-gradient-to-br ' + activeTheme + ' text-white selection:bg-white/20';
+
+      // Header & Hero
+      document.getElementById('city-name').textContent = state.location.name;
+      document.getElementById('location-subtitle').textContent = state.location.country || (state.location.latitude.toFixed(2) + '°, ' + state.location.longitude.toFixed(2) + '°');
+      document.getElementById('local-time').textContent = 'Local time: ' + (current.time ? current.time.split('T')[1] : 'Now');
+      document.getElementById('weather-desc').textContent = meta.label;
+      document.getElementById('hero-icon').textContent = getDisplayIcon(current.weather_code, current.is_day);
+      document.getElementById('current-temp').textContent = formatTemp(current.temperature_2m);
+      document.getElementById('feels-like').textContent = formatTemp(current.apparent_temperature);
+
+      // Metrics
+      document.getElementById('humidity').textContent = current.relative_humidity_2m + '%';
+      document.getElementById('wind-speed').textContent = formatWind(current.wind_speed_10m);
+      document.getElementById('precipitation').textContent = current.precipitation + ' mm';
+      document.getElementById('cloud-cover').textContent = current.cloud_cover + '%';
+
+      // Render 3-Day Forecast Cards
+      const forecastGrid = document.getElementById('forecast-grid');
+      forecastGrid.innerHTML = '';
+
+      daily.time.forEach((dateStr, index) => {
+        const dateObj = new Date(dateStr + 'T12:00:00');
+        const dayName = index === 0
+          ? 'Today'
+          : dateObj.toLocaleDateString('en-US', { weekday: 'short' });
+
+        const dayMeta = getWeatherMeta(daily.weather_code[index]);
+        const maxTemp = formatTemp(daily.temperature_2m_max[index]);
+        const minTemp = formatTemp(daily.temperature_2m_min[index]);
+        const pop = daily.precipitation_probability_max[index] ?? 0;
+
+        const card = document.createElement('div');
+        card.className = 'glass-card rounded-2xl p-4 flex flex-col items-center text-center hover:bg-white/15 transition';
+        card.innerHTML =
+          '<span class="text-xs font-semibold uppercase tracking-wider text-white/80 mb-2">' + dayName + '</span>' +
+          '<span class="text-3xl mb-2 select-none">' + dayMeta.icon + '</span>' +
+          '<span class="text-xs text-white/75 line-clamp-1 mb-2">' + dayMeta.label + '</span>' +
+          '<div class="flex items-center gap-2 text-sm font-bold">' +
+            '<span>' + maxTemp + '</span>' +
+            '<span class="text-white/50 font-normal">' + minTemp + '</span>' +
+          '</div>' +
+          '<span class="mt-2 text-[11px] px-2 py-0.5 rounded-full bg-sky-400/20 text-sky-200">💧 ' + pop + '%</span>';
+        forecastGrid.appendChild(card);
+      });
+
+      document.getElementById('weather-dashboard').classList.remove('hidden');
+    }
+
+    // Geocoding City Search (Open-Meteo Geocoding API)
+    let searchTimeout = null;
+    const cityInput = document.getElementById('city-input');
+    const searchResults = document.getElementById('search-results');
+
+    cityInput.addEventListener('input', (e) => {
+      const query = e.target.value.trim();
+      clearTimeout(searchTimeout);
+
+      if (query.length < 2) {
+        searchResults.classList.add('hidden');
+        return;
+      }
+
+      searchTimeout = setTimeout(async () => {
+        try {
+          const res = await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(query) + '&count=5&language=en&format=json');
+          const data = await res.json();
+
+          if (!data.results || data.results.length === 0) {
+            searchResults.innerHTML = '<li class="px-4 py-3 text-white/60">No matching cities found</li>';
+            searchResults.classList.remove('hidden');
+            return;
+          }
+
+          searchResults.innerHTML = '';
+          data.results.forEach((place) => {
+            const li = document.createElement('li');
+            li.className = 'px-4 py-2.5 hover:bg-white/15 cursor-pointer flex items-center justify-between border-b border-white/10 last:border-none transition';
+            const region = [place.admin1, place.country].filter(Boolean).join(', ');
+            li.innerHTML =
+              '<span class="font-medium text-white">' + place.name + '</span>' +
+              '<span class="text-xs text-white/60">' + region + '</span>';
+            li.addEventListener('click', () => {
+              cityInput.value = place.name;
+              searchResults.classList.add('hidden');
+              fetchWeatherByCoords(place.latitude, place.longitude, place.name, region);
+            });
+            searchResults.appendChild(li);
+          });
+          searchResults.classList.remove('hidden');
+        } catch (err) {
+          console.error('Geocoding error:', err);
+        }
+      }, 300);
+    });
+
+    // Close dropdown when clicking outside
+    document.addEventListener('click', (e) => {
+      if (!cityInput.contains(e.target) && !searchResults.contains(e.target)) {
+        searchResults.classList.add('hidden');
+      }
+    });
+
+    // Unit toggle handler (°F <-> °C)
+    document.getElementById('unit-toggle').addEventListener('click', (e) => {
+      state.unit = state.unit === 'fahrenheit' ? 'celsius' : 'fahrenheit';
+      e.target.textContent = state.unit === 'fahrenheit' ? '°F' : '°C';
+      if (state.lastWeatherData) {
+        renderWeather(state.lastWeatherData);
+      }
+    });
+
+    // Browser Geolocation handler
+    document.getElementById('geo-btn').addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        document.getElementById('status-text').textContent = 'Geolocation is not supported by your browser.';
+        document.getElementById('status-banner').classList.remove('hidden');
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          fetchWeatherByCoords(pos.coords.latitude, pos.coords.longitude, 'Current Location', 'GPS Coordinates');
+        },
+        () => {
+          document.getElementById('status-text').textContent = 'Location permission denied. Search for a city manually.';
+          document.getElementById('status-banner').classList.remove('hidden');
+        }
+      );
+    });
+
+    // Initialize default city on load
+    fetchWeatherByCoords(
+      state.location.latitude,
+      state.location.longitude,
+      state.location.name,
+      state.location.country
+    );
+  </script>
+</body>
+</html>
